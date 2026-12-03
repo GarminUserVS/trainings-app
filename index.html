@@ -2646,13 +2646,21 @@ function belastungswochenInFolge(vor){
   return n;
 }
 
+// Entlastungswochen, die bewusst verschoben wurden (einstellungen.json → saison.entlastung_verschoben: {von: nach})
+function entlastungVerschoben(){ return ((zustand.einstellungen || {}).saison || {}).entlastung_verschoben || {}; }
+
 function empfehlung(r){
   const st = regeln().steigerung || {};
   const gruende = [];
   let modus = "steigern";
+  const versch = entlastungVerschoben();
   const folge = belastungswochenInFolge(wp.ziel);
+  const geplanteEntl = Object.values(versch).includes(wp.ziel);
+  const verschobenVon = Object.keys(versch).find(k => k===wp.ziel);
   if(r.infektTage > 0){ modus = "entlastung"; gruende.push(`Infektgefühl an ${r.infektTage} Tag${r.infektTage>1?"en":""}`); }
   else if(r.ampel.rot >= 3){ modus = "entlastung"; gruende.push(`${r.ampel.rot} rote Morgen`); }
+  else if(geplanteEntl){ modus = "entlastung"; gruende.push("Entlastung bewusst auf diese Woche gelegt"); }
+  else if(verschobenVon && folge < (st.entlastung_spaetestens_nach_wochen || 4)){ modus = "halten"; gruende.push(`Entlastung auf die Woche ab ${datumKurz(versch[verschobenVon])} verschoben`); }
   else if(folge >= (st.entlastung_spaetestens_nach_wochen || 4) - 1){ modus = "entlastung"; gruende.push(`schon ${folge} Belastungswochen in Folge`); }
   else if(r.ampel.rot + r.ampel.gelb >= 4){ modus = "halten"; gruende.push("überwiegend gelbe/rote Morgen"); }
   else if(r.hrvWoche && r.hrvVorher && r.hrvWoche < r.hrvVorher * 0.95){ modus = "halten"; gruende.push("HRV unter deinem Schnitt"); }
@@ -3381,6 +3389,9 @@ function saisonWochen(){
     const b = bl[i], echt = zustand.wochen.find(x => x.start===w);
     const nr = Math.round(tageZwischen(ab, w) / 7);
     let art = b.id==="taper" ? "taper" : (nr >= 0 && nr % alle === 0 ? "entlastung" : "belastung");
+    const versch = entlastungVerschoben();
+    if(art==="entlastung" && versch[w]) art = "belastung";
+    if(art==="belastung" && Object.values(versch).includes(w)) art = "entlastung";
     if(echt) art = echt.modus==="entlastung" ? "entlastung" : (art==="taper" ? "taper" : "belastung");
     const ende = plusTage(w, 6);
     const stunden = w <= HEUTE ? zustand.aktivitaeten.filter(a => a.sport!=="wechsel" && a.datum >= w && a.datum <= ende).reduce((s2, a) => s2 + (a.dauer_min||0)/60, 0) : null;
