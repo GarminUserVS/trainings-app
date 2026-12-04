@@ -2716,7 +2716,7 @@ function vorlagen(modus, r){
   const radLang = entl ? rund5(radBasis*0.7) : steigern ? Math.min(160, rund5(radBasis*plus)) : rund5(radBasis);
   const schwelleMehr = !entl && ph!=="Grundlage" && (hartSteigernErlaubt() || wp.gefuehl==="zu_leicht");
   const tagA = zustand.plan.filter(e => e.art==="kraft_tag_a" && Array.isArray(e.details)).slice(-1)[0];
-  const tagAVoll = tagA ? tagA.varianten.gruen || tagA.details : ["Aktivierung mit Miniband","Beinpresse einbeinig","Beinstrecker","Einbeiniger RDL","Step-Downs","Einbeinige Hip Thrusts","Seitliches Beinheben","Physio-Übungen","Hüft- und Rumpfübungen"];
+  const tagAVoll = tagA ? tagA.varianten.gruen || tagA.details : ["Aktivierung mit Miniband","Beinpresse einbeinig","Beinstrecker","Beinbeuger","Einbeiniger RDL","Step-Downs","Wadenheben einbeinig","Einbeinige Hip Thrusts","Seitliches Beinheben","Physio-Übungen","Hüft- und Rumpfübungen"];
   const tagAGelb = tagA && tagA.varianten.gelb ? tagA.varianten.gelb : tagAVoll;
   const tagARot = tagA && tagA.varianten.rot ? tagA.varianten.rot : ["Aktivierung mit Miniband","Physio-Übungen","Seitliches Beinheben","Hüft- und Rumpfübungen","Mobility"];
   const tagB = ["Rows","Lat-Pulldown","Face Pulls","Seitliches Beinheben","Tibialis","Rumpf","Physio-Übungen"];
