@@ -2717,14 +2717,14 @@ function vorlagen(modus, r){
   radBasis = Math.min(160, Math.max(90, radBasis));
   const radLang = entl ? rund5(radBasis*0.7) : steigern ? Math.min(160, rund5(radBasis*plus)) : rund5(radBasis);
   const schwelleMehr = !entl && ph!=="Grundlage" && (hartSteigernErlaubt() || wp.gefuehl==="zu_leicht");
-  const tagA = zustand.plan.filter(e => e.art==="kraft_tag_a" && Array.isArray(e.details)).slice(-1)[0];
+  const tagA = zustand.plan.filter(e => e.art==="kraft_tag_a" && Array.isArray(e.details)).sort((x,y) => x.datum < y.datum ? -1 : 1).slice(-1)[0];
   const tagAVoll = tagA ? tagA.varianten.gruen || tagA.details : ["Aktivierung mit Miniband","Beinpresse einbeinig","Beinstrecker","Beinbeuger","Einbeiniger RDL","Split Squats","Step-Downs","Wadenheben einbeinig","Einbeinige Hip Thrusts","Seitliches Beinheben","Physio-Übungen","Hüft- und Rumpfübungen"];
   const tagAGelb = tagA && tagA.varianten.gelb ? tagA.varianten.gelb : tagAVoll;
   const tagARot = tagA && tagA.varianten.rot ? tagA.varianten.rot : ["Aktivierung mit Miniband","Physio-Übungen","Seitliches Beinheben","Hüft- und Rumpfübungen","Mobility"];
   const tagB = ["Rows","Lat-Pulldown","Face Pulls","Seitliches Beinheben","Tibialis","Rumpf","Physio-Übungen"];
   const tagBGelb = ["Rows – etwas weniger Gewicht","Lat-Pulldown – etwas weniger Gewicht","Face Pulls","Seitliches Beinheben","Tibialis","Rumpf","Physio-Übungen","Insgesamt eher 40 min"];
   const tagBRot = ["Rumpf","Physio-Übungen","Mobility","Ca. 20–30 min"];
-  const swim = zustand.plan.filter(e => e.sport==="schwimmen" && e.varianten).slice(-1)[0];
+  const swim = zustand.plan.filter(e => e.sport==="schwimmen" && e.varianten && !(e.art || "").startsWith("test") && !/locker/i.test(e.titel || "")).sort((x,y) => x.datum < y.datum ? -1 : 1).slice(-1)[0];
   const swimNormal = swim && Array.isArray(swim.details) ? swim.details : ["300 m einschwimmen","6×50 m Technik","Intervalle 100–200 m (je nach Befinden)","300 m ausschwimmen"];
   const swimV = swim ? swim.varianten : {
     gruen:["300 m einschwimmen","6×50 m Technik","4×150 m zügig in Grundlage (20 s Pause)","300 m ausschwimmen","Gesamt ca. 1.500 m"],
