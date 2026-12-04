@@ -713,6 +713,7 @@ ul.schritte li:first-child{border-top:0}
   :root,:root[data-thema]{ --grau:#4E3F60; --hell:#76658A; --linie:#C9B6D6; }
   .karte,.einheit,.k-einheit{box-shadow:inset 0 0 0 1px var(--linie)}
 }
+.ohne-kg{font-size:12px;color:var(--grau);text-align:center;align-self:center}
 </style>
 </head>
 <body>
@@ -1570,17 +1571,18 @@ function uebungHtml(u){
   }
   const letzte = letzteWerte(u.id, offen.eintrag.datum);
   const info = [u.einbeinig ? "pro Bein" : "", letzte ? "Letztes Mal: " + kurz(letzte.saetze) : (u.ziel ? "Vorgabe: " + kurz(u.ziel) : "")].filter(Boolean).join(" · ");
-  let zeilen = `<span class="kopfzeile"></span><span class="kopfzeile" style="text-align:center">Wdh</span><span class="kopfzeile" style="text-align:center">kg</span><span></span>`;
+  const ohneKg = !!u.ohne_gewicht;
+  let zeilen = `<span class="kopfzeile"></span><span class="kopfzeile" style="text-align:center">Wdh</span><span class="kopfzeile" style="text-align:center">${ohneKg ? "" : "kg"}</span><span></span>`;
   const zahl = x => x===null || x===undefined ? "" : String(x).replace(".", ",");
   w.saetze.forEach((s, i) => {
     // Leerer Satz mit Vorschlag: ✓ übernimmt den Vorschlag; sonst × entfernt den Satz
-    const vorschlag = s.wdh===null && s.kg===null && (s.v_wdh!==null && s.v_wdh!==undefined);
+    const vorschlag = s.wdh===null && (ohneKg || s.kg===null) && (s.v_wdh!==null && s.v_wdh!==undefined);
     const aktion = vorschlag
       ? `<button class="entf ok" data-ok="${i}" aria-label="Satz ${i+1} wie vorgeschlagen übernehmen">✓</button>`
       : `<button class="entf" data-weg="${i}" aria-label="Satz ${i+1} entfernen">×</button>`;
     zeilen += `<span class="satznr">${i+1}</span>
       <input inputmode="numeric" pattern="[0-9]*" data-satz="${i}" data-feld="wdh" value="${zahl(s.wdh)}" placeholder="${zahl(s.v_wdh)}">
-      <input inputmode="decimal" data-satz="${i}" data-feld="kg" value="${zahl(s.kg)}" placeholder="${zahl(s.v_kg)}">
+      ${ohneKg ? `<span class="ohne-kg">Körpergewicht</span>` : `<input inputmode="decimal" data-satz="${i}" data-feld="kg" value="${zahl(s.kg)}" placeholder="${zahl(s.v_kg)}">`}
       ${aktion}`;
   });
   return `<div class="uebung-kopf"><span class="uebung-name">${esc(u.name)}</span></div>
@@ -2716,7 +2718,7 @@ function vorlagen(modus, r){
   const radLang = entl ? rund5(radBasis*0.7) : steigern ? Math.min(160, rund5(radBasis*plus)) : rund5(radBasis);
   const schwelleMehr = !entl && ph!=="Grundlage" && (hartSteigernErlaubt() || wp.gefuehl==="zu_leicht");
   const tagA = zustand.plan.filter(e => e.art==="kraft_tag_a" && Array.isArray(e.details)).slice(-1)[0];
-  const tagAVoll = tagA ? tagA.varianten.gruen || tagA.details : ["Aktivierung mit Miniband","Beinpresse einbeinig","Beinstrecker","Beinbeuger","Einbeiniger RDL","Step-Downs","Wadenheben einbeinig","Einbeinige Hip Thrusts","Seitliches Beinheben","Physio-Übungen","Hüft- und Rumpfübungen"];
+  const tagAVoll = tagA ? tagA.varianten.gruen || tagA.details : ["Aktivierung mit Miniband","Beinpresse einbeinig","Beinstrecker","Beinbeuger","Einbeiniger RDL","Split Squats","Step-Downs","Wadenheben einbeinig","Einbeinige Hip Thrusts","Seitliches Beinheben","Physio-Übungen","Hüft- und Rumpfübungen"];
   const tagAGelb = tagA && tagA.varianten.gelb ? tagA.varianten.gelb : tagAVoll;
   const tagARot = tagA && tagA.varianten.rot ? tagA.varianten.rot : ["Aktivierung mit Miniband","Physio-Übungen","Seitliches Beinheben","Hüft- und Rumpfübungen","Mobility"];
   const tagB = ["Rows","Lat-Pulldown","Face Pulls","Seitliches Beinheben","Tibialis","Rumpf","Physio-Übungen"];
