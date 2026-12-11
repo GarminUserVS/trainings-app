@@ -2018,9 +2018,9 @@ function pulsZiel(e){
   if(!e) return null;
   const texte = [].concat(e.details || [], ...Object.values(e.varianten || {})).map(String);
   for(const t of texte){
-    let m = t.match(/Puls\s*(?:eher\s*)?(\d{2,3})\s*[–-]\s*(\d{2,3})/i);
+    let m = t.match(/Puls\s*(?:eher\s*)?(?:ca\.\s*)?(\d{2,3})\s*[–-]\s*(\d{2,3})/i);
     if(m) return {von:+m[1], bis:+m[2], text:`${m[1]}–${m[2]}`};
-    m = t.match(/Puls\s*(?:unter|<)\s*(?:ca\.\s*)?(\d{2,3})/i);
+    m = t.match(/Puls\s*(?:unter|bis|<)\s*(?:ca\.\s*)?(\d{2,3})/i);
     if(m) return {von:0, bis:+m[1], text:`unter ${m[1]}`};
   }
   return null;
