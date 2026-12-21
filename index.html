@@ -1243,7 +1243,22 @@ function essenHash(t){
   const typ = essenTyp(HEUTE, t.farbe);
   const inf = zustand.checkins.filter(c => c.infekt && c.infekt!=="nein").map(c => c.datum).sort().pop();
   const infekt = inf && tageZwischen(inf, HEUTE) <= 3;
-  return typ + (t.farbe ? "-" + t.farbe : "") + (infekt ? "-infekt" : "");
+  return typ + (t.farbe ? "-" + t.farbe : "") + (infekt ? "-infekt" : "") + "-w" + essenWoche();
+}
+// Anlässe der laufenden Woche für den Essensplan: a = Feier/Alkohol, e = besonderes Essen, n = nichts
+const ESSEN_ANLASS_RE = /weihnacht|heiligabend|festessen|essen gehen|restaurant|brunch|grill|raclette|fondue|buffet|familienessen|ostern|geburtstag/i;
+const ALKOHOL_RE = /alkohol|trinken|wein|bier|sekt|glühwein|cocktail|party/i;
+function essenWoche(){
+  const mo = montag(HEUTE), w = zustand.wochen.find(x => x.start===mo) || {}, code = Array(7).fill("n");
+  (w.verfuegbarkeit || []).forEach((v, i) => { if(v && v.feier) code[i] = "a"; });
+  feierAusText(w.notiz, mo, ESSEN_ANLASS_RE).forEach(i => { if(code[i]==="n") code[i] = "e"; });
+  feierAusText(w.notiz, mo, ALKOHOL_RE).forEach(i => code[i] = "a");
+  feierAusText(w.notiz, mo).forEach(i => code[i] = "a");
+  for(let i = 0; i < 7; i++){
+    const titel = erinnerungenAm(plusTage(mo, i)).map(x => x.titel || "").join(" ");
+    if(FEIER_RE.test(titel) || ALKOHOL_RE.test(titel)) code[i] = "a"; else if(ESSEN_ANLASS_RE.test(titel) && code[i]==="n") code[i] = "e";
+  }
+  return code.join("");
 }
 const ESSEN_NAMEN = {ruhe:"Ruhetag", locker:"locker / Kraft", hart:"hart", lang:"lang"};
 // Liegt ein Signal unter (bzw. beim Ruhepuls über) deinem Schnitt?
@@ -3013,10 +3028,10 @@ function baueWoche(){
 // Am Feier-Tag selbst und am Tag danach keine harten Einheiten (kein Tag A, keine Schwelle, kein langer Lauf, kein Test).
 const FEIER_RE = /alkohol|trinken|party|(?<!weihnachts)feier(?!tag)|weihnachtsfeier(?!tag)|fasching|sitzung|geburtstag|silvester|junggesell|hochzeit|betriebsfeier/i;
 const WT_KURZ = {mo:0, di:1, mi:2, do:3, fr:4, sa:5, so:6, montag:0, dienstag:1, mittwoch:2, donnerstag:3, freitag:4, samstag:5, sonntag:6};
-function feierAusText(text, start){
+function feierAusText(text, start, re = FEIER_RE){
   const tage = [...Array(7)].map((_, i) => plusTage(start, i)), treffer = new Set();
   for(const teil of String(text || "").split(/[,;\n]|\bund\b/i)){
-    if(!FEIER_RE.test(teil)) continue;
+    if(!re.test(teil)) continue;
     let gefunden = false;
     for(const m of teil.matchAll(/\b(\d{1,2})\.(?:\s*(\d{1,2})\.)?(?:\s*(?:–|-|bis)\s*(\d{1,2})\.)?/g)){
       const von = +m[1], bis = m[3] ? +m[3] : von;
