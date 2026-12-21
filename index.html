@@ -54,6 +54,7 @@ h1{font-size:28px;letter-spacing:-.5px;margin:8px 4px 16px}
 .knopf.klein{padding:8px 12px;font-size:14px}
 .knopf.hell{background:var(--spur);color:var(--tinte)}
 .knopf.voll{width:100%}
+.essen-link{display:inline-block;margin-top:12px;text-decoration:none}
 .knopf:disabled{opacity:.5}
 .einheit .knopf{margin:10px 0 0 16px}
 /* Kraft-Log */
@@ -1224,6 +1225,19 @@ function zeigeSync(){
 }
 
 // ---------- Startseite ----------
+// Tagestyp für den Essensplan (gleiche Regeln wie scripts/plan.py → essen_typ)
+const ESSEN_URL = "https://claude.ai/artifact/LSgQWexzTBqNBro2yhErVw";
+function essenTyp(datum, farbe){
+  const aktiv = zustand.plan.filter(e => e.datum===datum && (e.status || "geplant")!=="gestrichen" && e.sport!=="mobilitaet");
+  if(!aktiv.length) return "ruhe";
+  const min = e => e.dauer_min ? +e.dauer_min : Math.max(0, ...[...String(e.umfang || "").matchAll(/(\d+)\s*min/g)].map(m => +m[1]));
+  const summe = aktiv.reduce((s, e) => s + min(e), 0);
+  let typ = aktiv.some(e => min(e) >= 90) || summe >= 120 ? "lang"
+    : aktiv.some(e => (e.intensitaet==="hart" && e.sport!=="kraft") || String(e.art || "").startsWith("test_") || e.art==="rad_schwelle") ? "hart" : "locker";
+  if(farbe==="rot" && (typ==="hart" || typ==="lang")) typ = "locker";
+  return typ;
+}
+const ESSEN_NAMEN = {ruhe:"Ruhetag", locker:"locker / Kraft", hart:"hart", lang:"lang"};
 // Liegt ein Signal unter (bzw. beim Ruhepuls über) deinem Schnitt?
 function signalSchlechter(s){ if(!s || !s.schnitt) return false; return s.hoeher_besser===false ? s.wert > s.schnitt : s.wert < s.schnitt; }
 // Höhe der Säule: 50 = dein Schnitt
@@ -1382,6 +1396,7 @@ function zeigeHeute(){
       <section class="h-training">
         <h2 class="abschnitt">Dein Training heute</h2>
         ${training}
+        ${(() => { const typ = essenTyp(HEUTE, t.farbe); return `<a class="knopf hell klein essen-link" href="${ESSEN_URL}#${typ}" target="_blank" rel="noopener">Essensplan für heute (${esc(ESSEN_NAMEN[typ])}) →</a>`; })()}
       </section>
       <section class="h-woche">${wocheHtml()}</section>
     </div>`;
