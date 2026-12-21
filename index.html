@@ -1822,7 +1822,7 @@ const SPORT_NAMEN = {laufen:"Laufen", rad:"Rad", schwimmen:"Schwimmen", kraft:"K
 function tageZwischen(a, b){ return Math.round((new Date(b+"T12:00:00") - new Date(a+"T12:00:00")) / 864e5); }
 function regeln(){ return (zustand.einstellungen.regeln) || {}; }
 const istTagA = e => e.art==="kraft_tag_a";
-const istSchwelle = e => e.art==="rad_schwelle";
+const istSchwelle = e => e.art==="rad_schwelle" || e.art==="test_rad";
 const istLauf = e => e.sport==="laufen";
 function istSchwer(e){
   const schwer = regeln().schwere_einheiten || ["kraft_tag_a","rad_schwelle","langer_lauf"];
@@ -2776,7 +2776,94 @@ function vorlagen(modus, r){
     {typ:"schwimmen", tag:4, prio:7, sport:"schwimmen", titel:"Schwimmen", umfang:"ca. 0,8–1,5 km", intensitaet:"locker",
       details: entl ? swimV.gelb : swimNormal, varianten: swimV}
   ];
+  if(istGrundlage2(wp.ziel)) return grundlage2(L, {modus, r, plus, entl, steigern, knieOk, laufBasis, radBasis, radLang});
   return {liste: L, info:{laufBasis, lauf1, lauf2, radBasis, radLang, knieOk, schwelleMehr}};
+}
+
+// ---------- Grundlage 2 (28.12.2026–28.02.2027) ----------
+// 3 Läufe (kurz, locker, lang mit Gehpausen), Rad-Schwelle 3×10 → 2×15 → 2×20, Rad lang bis 120 min,
+// Schwimmen mit Ausdauer-Serien bis 2 km. Meilenstein: 10 km mit Gehpausen in der Woche ab 25.01.
+const G2 = {von:"2026-12-28", bis:"2027-02-28", meilensteinWoche:"2027-01-25", steigerungenAb:"2027-01-11"};
+const istGrundlage2 = d => d >= G2.von && d <= G2.bis;
+function pace100(css, plusSek){
+  const m = String(css || "").match(/^(\d+):(\d{2})$/); if(!m) return null;
+  const s = Number(m[1])*60 + Number(m[2]) + plusSek; return `${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+}
+function laufBloecke(d, pause){
+  // z. B. 45 min → 4 × 10 min laufen, je 1 min gehen
+  const n = Math.max(2, Math.round(d / 12)), blk = Math.max(5, Math.floor((d - (n-1)*pause) / n));
+  return `${n} × ${blk} min locker laufen, dazwischen je ${pause} min gehen`;
+}
+function grundlage2(L, o){
+  const z = (zustand.einstellungen || {}).zonen || {};
+  const woche = Math.floor(tageZwischen(G2.von, wp.ziel) / 7);
+  const tage = [...Array(7)].map((_, i) => plusTage(wp.ziel, i));
+  const testIn = sport => zustand.plan.some(e => tage.includes(e.datum) && e.sport===sport && String(e.art || e.id).includes("test") && e.status!=="gestrichen");
+  const laufDetails = ["Flach","Puls bis ca. 155 – locker und rund","Knie max. 3/10, darf nicht zunehmen – sonst gehen und abbrechen","Nicht länger als geplant laufen"];
+  // Lauf 1 (locker): Basis = letzter geplanter normaler Lauf, max. 40 min
+  const normal = zustand.plan.filter(e => e.sport==="laufen" && e.dauer_min && e.status!=="gestrichen" && e.art!=="langer_lauf" && !e.meilenstein
+    && (e.verschoben_von || e.datum) < wp.ziel && (e.verschoben_von || e.datum) >= plusTage(wp.ziel, -28)).sort((a,b) => (a.verschoben_von||a.datum) < (b.verschoben_von||b.datum) ? -1 : 1);
+  const b1 = normal.length ? normal[normal.length-1].dauer_min : o.laufBasis;
+  const l1 = Math.min(40, o.entl ? Math.round(b1*0.8) : o.steigern && o.knieOk ? Math.round(b1*o.plus) : b1);
+  const kurz = Math.min(25, Math.max(18, Math.round(l1*0.7)));
+  const steig = !o.entl && o.knieOk && wp.ziel >= G2.steigerungenAb;
+  // Langer Lauf: Basis = längster geplanter langer Lauf der letzten 4 Wochen (Entlastung setzt nicht zurück), sonst 35 min
+  const lange = zustand.plan.filter(e => e.art==="langer_lauf" && !e.meilenstein && e.dauer_min && e.status!=="gestrichen"
+    && e.datum < wp.ziel && e.datum >= plusTage(wp.ziel, -28)).map(e => e.dauer_min);
+  const bl = lange.length ? Math.max(...lange) : Math.max(35, o.laufBasis);
+  const meilenstein = wp.ziel===G2.meilensteinWoche && !o.entl && o.knieOk;
+  const lang = o.entl ? rund5(bl*0.8) : o.steigern && o.knieOk && lange.length ? bl + 5 : bl;   // erster langer Lauf startet ohne Aufschlag
+  const langerLauf = meilenstein
+    ? {typ:"lauf_lang", tag:5, prio:3, sport:"laufen", art:"langer_lauf", meilenstein:true, titel:"Meilenstein: 10 km mit Gehpausen", dauer_min:80, distanz_km:10, intensitaet:"locker",
+        details:["10 km: 8 min laufen, 1 min gehen – immer im Wechsel","Puls bis ca. 155 – ruhig starten","Flach, gern eine bekannte Runde","Knie max. 3/10 – sonst abbrechen, der Meilenstein läuft nicht weg","Vorher etwas essen, Wasser mitnehmen"],
+        varianten:{gelb:["Auf 7 km kürzen, 6 min laufen / 1 min gehen"], rot:["Verschieben – nur an einem guten Tag"]}}
+    : {typ:"lauf_lang", tag:5, prio:3, sport:"laufen", art:"langer_lauf", titel:"Langer Lauf", dauer_min:lang, intensitaet:"locker",
+        details:[laufBloecke(lang, 1), ...laufDetails],
+        varianten:{gelb:[laufBloecke(rund5(lang*0.75), 1), "Sehr locker"], rot:["Verschieben","Stattdessen Spaziergang oder Mobility"]}};
+  const lauf1 = {typ:"lauf1", tag:2, prio:5, sport:"laufen", titel: steig ? "Lauf 1 – locker + Steigerungen" : "Lauf 1 – locker", dauer_min:l1, intensitaet:"locker",
+    details:[l1 > 25 ? "Am Stück oder mit 1 min Gehpause nach der Hälfte" : "Am Stück", ...laufDetails,
+      ...(steig ? ["Am Ende 4–6 × 20 s Steigerung: zügig, aber nicht sprinten – dazwischen 1 min locker traben"] : [])],
+    varianten:{gelb:[`Auf ${Math.round(l1*0.8)} min kürzen`, "Ohne Steigerungen"], rot:["Lauf verschieben","Stattdessen Spaziergang oder Mobility"]}};
+  const lauf3 = {typ:"lauf_kurz", tag:1, prio:8, sport:"laufen", titel:"Lauf 3 – kurz & locker", dauer_min:kurz, intensitaet:"locker",
+    details:["Am Stück, ganz locker", ...laufDetails],
+    varianten:{gelb:["Ausfallen lassen oder 15 min sehr locker"], rot:["Ausfallen lassen"]}};
+  // Rad-Schwelle nach Phase
+  const sp = z.rad_schwelle || "172–178";
+  const iv = wp.ziel < "2027-01-18" ? "3×10" : wp.ziel < "2027-02-15" ? "2×15" : "2×20";
+  const ivGelb = {"3×10":"2×10", "2×15":"2×10", "2×20":"2×15"}[iv];
+  // Schwimmen: Ausdauer-Serie, Tempo aus dem Schwimmtest (CSS) wenn vorhanden
+  const serie = woche < 2 ? "4×200 m" : woche < 4 ? "4×300 m" : woche < 6 ? "3×400 m" : "2×600 m";
+  const tempo = pace100(z.schwimmen_css, 5);
+  const tempoText = tempo ? `Tempo ca. ${tempo} min/100 m (knapp über deiner Schwelle), 20–30 s Pause` : "Zügige Grundlage, gleichmäßig – 20–30 s Pause";
+  const swimG = ["300 m einschwimmen","6×50 m Technik","4×100 m locker","200 m ausschwimmen","Gesamt ca. 1.200 m"];
+  const swimR = ["300 m einschwimmen","6×50 m Technik, ruhig","200 m ausschwimmen","Gesamt ca. 800 m"];
+  const swimV = ["300 m einschwimmen","6×50 m Technik",`${serie} Ausdauer-Serie`, tempoText,"200 m ausschwimmen", woche < 2 ? "Gesamt ca. 1.600 m" : "Gesamt ca. 2.000 m"];
+  const neu = [];
+  for(const v of L){
+    if(v.typ==="lauf1" || v.typ==="lauf2") continue;
+    if(v.typ==="schwelle"){
+      if(testIn("rad")) continue;   // in der Testwoche ist der Rad-Test die harte Radeinheit
+      neu.push({...v, details:["Locker einfahren", `${iv} min Stufe 5, mind. 95 upm, Puls ${sp}`, "Lockere Pausen dazwischen (4–5 min)", "Locker ausfahren"],
+        varianten:{gelb:["Locker einfahren", `${ivGelb} min Stufe 5, Puls ${sp}`, "Locker ausfahren"], rot:["Keine Intervalle","Höchstens 30–40 min locker in Zone 1–2 oder verschieben"]}});
+      continue;
+    }
+    if(v.typ==="rad_lang"){
+      const d = Math.min(120, v.dauer_min);
+      neu.push({...v, dauer_min:d, details:[`${d} min GA1 – locker, du kannst noch reden`, "Puls ca. 125–145", "Unterwegs essen und trinken"],
+        varianten:{gelb:[`Auf ${rund5(d*0.7)} min kürzen`, "Puls eher 125–140"], rot:["Verschieben oder 30–40 min ganz locker"]}});
+      continue;
+    }
+    if(v.typ==="schwimmen"){
+      if(testIn("schwimmen")) continue;
+      neu.push({...v, titel: o.entl ? "Schwimmen – locker" : "Schwimmen – Ausdauer", umfang: o.entl ? "ca. 1,2 km" : woche < 2 ? "ca. 1,6 km" : "ca. 2 km",
+        details: o.entl ? swimG : swimV, varianten:{gruen: o.entl ? swimG : swimV, gelb:swimG, rot:swimR}});
+      continue;
+    }
+    neu.push(v);
+  }
+  neu.push(langerLauf, lauf1, lauf3);
+  return {liste: neu, info:{laufBasis:o.laufBasis, lauf1:l1, lauf2:lang, laufKurz:kurz, langerLauf: meilenstein ? "10 km (Meilenstein)" : lang,
+    radBasis:o.radBasis, radLang:Math.min(120, o.radLang), knieOk:o.knieOk, schwelleMehr:false, schwelle:iv}};
 }
 
 // ---------- Wetter (Open-Meteo, kostenlos, ohne Schlüssel) ----------
@@ -3020,7 +3107,7 @@ function zeichneWochenplanung(){
     ${g.nichtUntergebracht.length ? `<div class="warnung"><b>Nicht untergebracht:</b> ${esc(g.nichtUntergebracht.map(x => x.titel).join(", "))} – zu wenig Zeit oder Regelkonflikt. Mehr Zeit freigeben oder später im Kalender hinzufügen.</div>` : ""}
     <p class="klein-grau" style="margin:10px 0 0">${wp.wetter ? `Wetter ${WETTER_ORT.name} (${WETTER_ORT.plz}) berücksichtigt: Läufe und Radfahrten liegen möglichst an trockenen Tagen. Passt keiner (Pausen zwischen harten Einheiten haben Vorrang), steht ein Hinweis für drinnen dabei.` : "Keine Wettervorhersage verfügbar – ganz normal geplant."}</p>
     <p class="klein-grau" style="margin:6px 0 0">Tippe auf eine Einheit, um sie auf einen anderen Tag zu legen.</p>
-    <p class="klein-grau" style="margin:6px 0 0">Lauf-Basis: ${g.info.laufBasis} min${g.info.lauf2 > g.info.lauf1 ? ` → Lauf 2 mit ${g.info.lauf2} min (+10 %)` : g.info.knieOk ? "" : " (keine Steigerung: Knie war auffällig)"} · Rad lang: ${g.info.radLang} min${g.info.schwelleMehr ? " · Schwelle: 3×10 statt 3×8 min" : ""}</p>
+    <p class="klein-grau" style="margin:6px 0 0">${g.info.langerLauf ? `Grundlage 2 · Lauf 1: ${g.info.lauf1} min · Langer Lauf: ${typeof g.info.langerLauf==="number" ? g.info.langerLauf + " min" : g.info.langerLauf} · Lauf 3: ${g.info.laufKurz} min · Rad-Schwelle ${g.info.schwelle} · Rad lang: ${g.info.radLang} min${g.info.knieOk ? "" : " (keine Steigerung: Knie war auffällig)"}</p><p class="klein-grau" style="display:none">` : ""}Lauf-Basis: ${g.info.laufBasis} min${g.info.lauf2 > g.info.lauf1 ? ` → Lauf 2 mit ${g.info.lauf2} min (+10 %)` : g.info.knieOk ? "" : " (keine Steigerung: Knie war auffällig)"} · Rad lang: ${g.info.radLang} min${g.info.schwelleMehr ? " · Schwelle: 3×10 statt 3×8 min" : ""}</p>
   </div>`;
   const schonGeplant = (wp.wochen || []).find(w => w.start===wp.ziel);
   $("#app").innerHTML = `<button class="zurueck" id="zurueck">‹ Kalender</button>
