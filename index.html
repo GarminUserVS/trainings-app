@@ -1237,6 +1237,13 @@ function essenTyp(datum, farbe){
   if(farbe==="rot" && (typ==="hart" || typ==="lang")) typ = "locker";
   return typ;
 }
+// Ampel und Infekt der letzten 3 Tage gehen mit, damit der Essensplan das Defizit steuern kann
+function essenHash(t){
+  const typ = essenTyp(HEUTE, t.farbe);
+  const inf = zustand.checkins.filter(c => c.infekt && c.infekt!=="nein").map(c => c.datum).sort().pop();
+  const infekt = inf && tageZwischen(inf, HEUTE) <= 3;
+  return typ + (t.farbe ? "-" + t.farbe : "") + (infekt ? "-infekt" : "");
+}
 const ESSEN_NAMEN = {ruhe:"Ruhetag", locker:"locker / Kraft", hart:"hart", lang:"lang"};
 // Liegt ein Signal unter (bzw. beim Ruhepuls über) deinem Schnitt?
 function signalSchlechter(s){ if(!s || !s.schnitt) return false; return s.hoeher_besser===false ? s.wert > s.schnitt : s.wert < s.schnitt; }
@@ -1396,7 +1403,7 @@ function zeigeHeute(){
       <section class="h-training">
         <h2 class="abschnitt">Dein Training heute</h2>
         ${training}
-        ${(() => { const typ = essenTyp(HEUTE, t.farbe); return `<a class="knopf hell klein essen-link" href="${ESSEN_URL}#${typ}" target="_blank" rel="noopener">Essensplan für heute (${esc(ESSEN_NAMEN[typ])}) →</a>`; })()}
+        ${(() => { const typ = essenTyp(HEUTE, t.farbe); return `<a class="knopf hell klein essen-link" href="${ESSEN_URL}#${essenHash(t)}" target="_blank" rel="noopener">Essensplan für heute (${esc(ESSEN_NAMEN[typ])}) →</a>`; })()}
       </section>
       <section class="h-woche">${wocheHtml()}</section>
     </div>`;
