@@ -715,6 +715,7 @@ ul.schritte li:first-child{border-top:0}
   .karte,.einheit,.k-einheit{box-shadow:inset 0 0 0 1px var(--linie)}
 }
 .ohne-kg{font-size:12px;color:var(--grau);text-align:center;align-self:center}
+.wp-notiz{box-sizing:border-box;margin-top:8px}
 </style>
 </head>
 <body>
@@ -2948,6 +2949,8 @@ function baueWoche(){
     if(l.length >= 2) return false;
     if(e.sport!=="mobilitaet" && l.some(x => x.sport===e.sport)) return false;  // höchstens eine Einheit je Sportart am Tag
     if(l.reduce((s, x) => s + minuten(x), 0) + minuten(e) > kapazitaet(d)) return false;
+    const ti = tage.indexOf(d);
+    if(istHartFuerFeier(e) && (v.feier || (ti > 0 && wp.verf[ti-1].feier) || (ti===0 && wp.feierVortag))) return false;
     return !verstoesse({...e, id:"__neu"}, d, [...fest, ...neu]).length;
   };
   const schluessel = v => v.bestehend ? v.id : v.typ;
@@ -3006,6 +3009,26 @@ function baueWoche(){
   return {eintraege, fest, nichtUntergebracht, entfernen, info};
 }
 
+// ---------- Besonderheiten der Woche / Feiertage mit Alkohol ----------
+// Am Feier-Tag selbst und am Tag danach keine harten Einheiten (kein Tag A, keine Schwelle, kein langer Lauf, kein Test).
+const FEIER_RE = /alkohol|trinken|party|(?<!weihnachts)feier(?!tag)|weihnachtsfeier(?!tag)|fasching|sitzung|geburtstag|silvester|junggesell|hochzeit|betriebsfeier/i;
+const WT_KURZ = {mo:0, di:1, mi:2, do:3, fr:4, sa:5, so:6, montag:0, dienstag:1, mittwoch:2, donnerstag:3, freitag:4, samstag:5, sonntag:6};
+function feierAusText(text, start){
+  const tage = [...Array(7)].map((_, i) => plusTage(start, i)), treffer = new Set();
+  for(const teil of String(text || "").split(/[,;\n]|\bund\b/i)){
+    if(!FEIER_RE.test(teil)) continue;
+    let gefunden = false;
+    for(const m of teil.matchAll(/\b(\d{1,2})\.(?:\s*(\d{1,2})\.)?(?:\s*(?:–|-|bis)\s*(\d{1,2})\.)?/g)){
+      const von = +m[1], bis = m[3] ? +m[3] : von;
+      tage.forEach((d, i) => { const t = +d.slice(8,10); if(t >= von && t <= bis) { treffer.add(i); gefunden = true; } });
+    }
+    for(const m of teil.toLowerCase().matchAll(/\b(montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)\b/g)){ treffer.add(WT_KURZ[m[1]]); gefunden = true; }
+    if(!gefunden && /silvester/i.test(teil)) tage.forEach((d, i) => { if(d.slice(5)==="12-31") treffer.add(i); });
+  }
+  return [...treffer];
+}
+const istHartFuerFeier = e => istSchwer(e) || e.intensitaet==="hart" || String(e.art || "").startsWith("test");
+
 // ---------- Ansicht ----------
 let wp = null;
 async function zeigeWochenplanung(){
@@ -3016,24 +3039,34 @@ async function zeigeWochenplanung(){
   const [wetter, tageswerte, wochen, ...berichte] = await Promise.all([ladeWetter(ziel),
     ladeJson("daten/tageswerte.json", []), ladeJson("daten/wochen.json", []),
     ...tageR.map(d => ladeJson("daten/berichte/" + d + ".json", null))]);
-  const verfVorher = (wochen.daten.find(w => w.start===ziel) || {}).verfuegbarkeit;
+  const gespeichert = wochen.daten.find(w => w.start===ziel) || {};
+  const verfVorher = gespeichert.verfuegbarkeit;
   wp = {ziel, rueckStart: rueck, tage: Object.fromEntries(tageswerte.daten.map(t => [t.datum, t])), wochen: wochen.daten,
         berichte: Object.fromEntries(tageR.map((d, i) => [d, berichte[i].daten])), gefuehl: null, wetter,
         verf: verfVorher || [...Array(7)].map((_, i) => ({zeit: i===6 ? "viel" : "normal", reise:false, spontan: i===4}))};
+  wp.notiz = gespeichert.besonderheiten || "";
+  if(!verfVorher){
+    // Termine aus dem Kalender (z. B. Faschingssitzung, Weihnachtsfeier) als Feier vormerken
+    wp.verf.forEach((v, i) => { if(erinnerungenAm(plusTage(ziel, i)).some(x => FEIER_RE.test(x.titel || ""))) v.feier = true; });
+  }
+  // Feier am Sonntag davor wirkt auf den Montag
+  const vorwoche = wochen.daten.find(w => w.start===plusTage(ziel, -7));
+  wp.feierVortag = !!(vorwoche && vorwoche.verfuegbarkeit && vorwoche.verfuegbarkeit[6] && vorwoche.verfuegbarkeit[6].feier)
+    || erinnerungenAm(plusTage(ziel, -1)).some(x => FEIER_RE.test(x.titel || ""));
   wp.rueck = rueckblick(rueck);
   wp.manuell = {};
   const e = empfehlung(wp.rueck);
   wp.empfehlung = e; wp.modus = e.modus;
   // Ausgangslage merken, damit "Zurücksetzen" sie wiederherstellen kann
-  wp.ausgang = JSON.stringify({verf: wp.verf, modus: wp.modus, gefuehl: wp.gefuehl});
+  wp.ausgang = JSON.stringify({verf: wp.verf, modus: wp.modus, gefuehl: wp.gefuehl, notiz: wp.notiz});
   zeichneWochenplanung();
 }
 function wpGeaendert(){
-  return Object.keys(wp.manuell || {}).length > 0 || JSON.stringify({verf: wp.verf, modus: wp.modus, gefuehl: wp.gefuehl}) !== wp.ausgang;
+  return Object.keys(wp.manuell || {}).length > 0 || JSON.stringify({verf: wp.verf, modus: wp.modus, gefuehl: wp.gefuehl, notiz: wp.notiz}) !== wp.ausgang;
 }
 function wpZuruecksetzen(){
   const a = JSON.parse(wp.ausgang);
-  wp.verf = a.verf; wp.modus = a.modus; wp.gefuehl = a.gefuehl; wp.manuell = {};
+  wp.verf = a.verf; wp.modus = a.modus; wp.gefuehl = a.gefuehl; wp.notiz = a.notiz || ""; wp.manuell = {};
   wp.empfehlung = empfehlung(wp.rueck); wp.modus = a.modus;
   zeichneWochenplanung();
 }
@@ -3070,15 +3103,19 @@ function zeichneWochenplanung(){
   </div>`;
   const gefuehlHtml = ph==="Grundlage" ? "" : `<div class="karte"><span class="augenbraue">Wie hat sich die Woche angefühlt?</span>
     <div class="segment text" id="wp-gefuehl">${[["zu_leicht","Zu leicht"],["passend","Passend"],["zu_hart","Zu hart"]].map(([k,l]) => `<button type="button" data-wert="${k}" class="${wp.gefuehl===k?"an":""}">${l}</button>`).join("")}</div></div>`;
+  const notizHtml = `<div class="karte"><span class="augenbraue">Besonderheiten der Woche</span>
+    <textarea id="wp-notiz" class="text wp-notiz" rows="3" placeholder="z. B. Mi 23. Alkohol, 24.–26. Weihnachtsfeiertage bei der Familie, Fr wenig Schlaf">${esc(wp.notiz || "")}</textarea>
+    <p class="klein-grau" style="margin:8px 0 0">Feiern oder Alkohol mit Datum oder Wochentag werden erkannt und als 🥂 markiert: an dem Tag und am Tag danach plant die App nichts Hartes. Alles andere wird mit der Woche gespeichert.</p></div>`;
   const verfHtml = `<div class="karte"><span class="augenbraue">Verfügbarkeit</span>
     ${wp.verf.map((v, i) => `<div class="wp-tag">
       <div class="wp-tag-name">${WOCHENTAGE_LANG[i].slice(0,2)}<span>${datumKurz(plusTage(wp.ziel,i)).slice(3)}</span></div>
       <div class="segment text wp-zeit" data-tag="${i}">${Object.entries(ZEIT).map(([k,z]) => `<button type="button" data-wert="${k}" class="${v.zeit===k?"an":""}">${z.l}</button>`).join("")}</div>
       <div class="wp-flags" data-tag="${i}">
         <button type="button" data-flag="reise" class="${v.reise?"an":""}">Reisetag</button>
-        <button type="button" data-flag="spontan" class="${v.spontan?"an":""}">Spontan</button></div>
+        <button type="button" data-flag="spontan" class="${v.spontan?"an":""}">Spontan</button>
+        <button type="button" data-flag="feier" class="${v.feier?"an":""}">🥂 Feier</button></div>
     </div>`).join("")}
-    <p class="klein-grau" style="margin:10px 0 0">Kurz = bis 45 min, Normal = bis 90 min, Viel = mehr. „Spontan“ markiert Einheiten als optional.</p></div>`;
+    <p class="klein-grau" style="margin:10px 0 0">Kurz = bis 45 min, Normal = bis 90 min, Viel = mehr. „Spontan“ markiert Einheiten als optional. „🥂 Feier“: an dem Tag und am Tag danach nichts Hartes.</p></div>`;
   wp.ergebnis = baueWoche();
   const g = wp.ergebnis;
   const neueSig = {};
@@ -3102,7 +3139,8 @@ function zeichneWochenplanung(){
       const v = wp.verf[i];
       const wt = wp.wetter && wp.wetter[d];
       const wtHtml = wt ? `<span class="wp-wetter ${wetterMalus(wt) >= 1.5 ? "nass" : ""}" title="${esc(wetterKurz(wt))}">${wt.icon} ${Math.round(wt.tmax)}°${wt.regen_mm >= 0.5 || (wt.regen_p ?? 0) >= 40 ? ` · ${wt.regen_p ?? "?"} %` : ""}</span>` : "";
-      return `<div class="wp-vtag ${geaendert ? "geaendert" : ""}"><div class="wp-tag-name">${datumKurz(d)}${wtHtml}${v.zeit!=="normal" ? `<span>${ZEIT[v.zeit].l}${v.reise ? " · Reise" : ""}</span>` : v.reise ? "<span>Reise</span>" : ""}</div><div>${zeilen || `<span class="leer">${v.zeit==="keine" ? "Keine Zeit" : "Ruhetag"}</span>`}</div></div>`;
+      const marken = [v.zeit!=="normal" ? ZEIT[v.zeit].l : "", v.reise ? "Reise" : "", v.feier ? "🥂 Feier" : ""].filter(Boolean).join(" · ");
+      return `<div class="wp-vtag ${geaendert ? "geaendert" : ""}"><div class="wp-tag-name">${datumKurz(d)}${wtHtml}${marken ? `<span>${esc(marken)}</span>` : ""}</div><div>${zeilen || `<span class="leer">${v.zeit==="keine" ? "Keine Zeit" : "Ruhetag"}</span>`}</div></div>`;
     }).join("")}
     ${g.nichtUntergebracht.length ? `<div class="warnung"><b>Nicht untergebracht:</b> ${esc(g.nichtUntergebracht.map(x => x.titel).join(", "))} – zu wenig Zeit oder Regelkonflikt. Mehr Zeit freigeben oder später im Kalender hinzufügen.</div>` : ""}
     <p class="klein-grau" style="margin:10px 0 0">${wp.wetter ? `Wetter ${WETTER_ORT.name} (${WETTER_ORT.plz}) berücksichtigt: Läufe und Radfahrten liegen möglichst an trockenen Tagen. Passt keiner (Pausen zwischen harten Einheiten haben Vorrang), steht ein Hinweis für drinnen dabei.` : "Keine Wettervorhersage verfügbar – ganz normal geplant."}</p>
@@ -3113,13 +3151,18 @@ function zeichneWochenplanung(){
   $("#app").innerHTML = `<button class="zurueck" id="zurueck">‹ Kalender</button>
     <h1 style="margin-top:4px">Woche planen</h1>
     ${schonGeplant ? `<div class="warnung" style="margin:0 0 12px">Diese Woche wurde schon geplant. Bereits eingetragene Einheiten bleiben erhalten; übernommen werden nur fehlende.</div>` : ""}
-    <div class="raster"><div class="spalte">${rueckHtml}${empfHtml}${gefuehlHtml}${verfHtml}</div><div class="spalte">${vorschlagHtml}</div></div>`;
+    <div class="raster"><div class="spalte">${rueckHtml}${empfHtml}${gefuehlHtml}${notizHtml}${verfHtml}</div><div class="spalte">${vorschlagHtml}</div></div>`;
   wp.sig = neueSig;
   $("#zurueck").onclick = zeigeKalender;
   document.querySelectorAll("#wp-modus button").forEach(b => b.onclick = () => { wp.modus = b.dataset.wert; zeichneWochenplanung(); });
   document.querySelectorAll("#wp-gefuehl button").forEach(b => b.onclick = () => {
     wp.gefuehl = b.dataset.wert; const e = empfehlung(wp.rueck); wp.empfehlung = e; wp.modus = e.modus; zeichneWochenplanung(); });
   document.querySelectorAll(".wp-zeit button").forEach(b => b.onclick = () => { wp.verf[+b.parentElement.dataset.tag].zeit = b.dataset.wert; zeichneWochenplanung(); });
+  $("#wp-notiz").onchange = ev => {
+    wp.notiz = ev.target.value.trim();
+    feierAusText(wp.notiz, wp.ziel).forEach(i => wp.verf[i].feier = true);
+    zeichneWochenplanung();
+  };
   document.querySelectorAll(".wp-flags button").forEach(b => b.onclick = () => { const v = wp.verf[+b.parentElement.dataset.tag]; v[b.dataset.flag] = !v[b.dataset.flag]; zeichneWochenplanung(); });
   document.querySelectorAll("[data-wp-key]").forEach(el => el.onclick = () => wpVerschieben(el.dataset.wpKey));
   $("#wp-reset").onclick = wpZuruecksetzen;
@@ -3187,7 +3230,7 @@ async function speichereWoche(){
     const r = wp.rueck;
     await aendere("daten/wochen.json", [], liste => liste.filter(w => w.start!==wp.ziel).concat({
       start: wp.ziel, phase: phase(wp.ziel), modus: wp.modus, empfohlen: wp.empfehlung.modus, gruende: wp.empfehlung.gruende,
-      gefuehl_vorwoche: wp.gefuehl, verfuegbarkeit: wp.verf,
+      gefuehl_vorwoche: wp.gefuehl, verfuegbarkeit: wp.verf, besonderheiten: wp.notiz || "",
       rueckblick: {start:r.start, geplant:r.geplant, erledigt:r.erledigt, plan_min:Math.round(r.planMin), ist_min:Math.round(r.istMin),
                    ampel:r.ampel, infekt_tage:r.infektTage, hrv:r.hrvWoche ? Math.round(r.hrvWoche) : null},
       basis: g.info, gespeichert: new Date().toISOString()
