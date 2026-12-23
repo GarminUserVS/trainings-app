@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Essen</title>
 <meta name="apple-mobile-web-app-title" content="Essen">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
@@ -16,15 +17,18 @@ a{display:inline-block;padding:12px 20px;border-radius:12px;background:#6B2D5C;c
 </head>
 <body>
 <img src="icon-180.png" alt="">
-<p>Essensplan wird geöffnet …</p>
+<p id="info">Essensplan wird geöffnet …</p>
 <p><a id="go" href="https://claude.ai/artifact/LSgQWexzTBqNBro2yhErVw">Essensplan öffnen</a></p>
 <script>
 // Startseite für den Home-Bildschirm: zeigt das eigene Icon und leitet zum Essensplan bei Claude weiter.
 // Ein mitgegebener Tagestyp (#hart-gruen …) wird durchgereicht.
 const ziel = "https://claude.ai/artifact/LSgQWexzTBqNBro2yhErVw" + (location.hash || "");
 document.getElementById("go").href = ziel;
-// Beim Hinzufügen zum Home-Bildschirm nicht weiterleiten, damit Safari das Icon übernimmt: erst nach kurzer Pause
-setTimeout(() => location.replace(ziel), 1200);
+// Vom Home-Bildschirm gestartet: sofort weiter. Im normalen Browser bleibt die Seite stehen,
+// damit man sie über „Teilen → Zum Home-Bildschirm“ mit dem eigenen Icon ablegen kann.
+const vomHome = navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+if(vomHome || location.hash) location.replace(ziel);
+else document.getElementById("info").innerHTML = "Tipp: In Safari auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b>,<br>dann hast du den Essensplan mit eigenem Icon.";
 </script>
 </body>
 </html>
