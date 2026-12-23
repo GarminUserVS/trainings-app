@@ -1,0 +1,12 @@
+{
+ "name": "Essensplan",
+ "short_name": "Essen",
+ "start_url": "./",
+ "display": "browser",
+ "background_color": "#FFFFFF",
+ "theme_color": "#6B2D5C",
+ "icons": [
+  {"src": "icon-180.png", "sizes": "180x180", "type": "image/png"},
+  {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+ ]
+}
